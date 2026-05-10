@@ -35,15 +35,24 @@ int OCR_PPredictor::init_from_file(const std::string &det_model_path,
                                    const std::string &cls_model_path) {
   _det_predictor = std::unique_ptr<PPredictor>(new PPredictor{
       _config.use_opencl, _config.thread_num, NET_OCR, _config.mode});
-  _det_predictor->init_from_file(det_model_path);
+  if (_det_predictor->init_from_file(det_model_path) != RETURN_OK) {
+    LOGE("Failed to load det model: %s", det_model_path.c_str());
+    return -1;
+  }
 
   _rec_predictor = std::unique_ptr<PPredictor>(new PPredictor{
       _config.use_opencl, _config.thread_num, NET_OCR_INTERNAL, _config.mode});
-  _rec_predictor->init_from_file(rec_model_path);
+  if (_rec_predictor->init_from_file(rec_model_path) != RETURN_OK) {
+    LOGE("Failed to load rec model: %s", rec_model_path.c_str());
+    return -1;
+  }
 
   _cls_predictor = std::unique_ptr<PPredictor>(new PPredictor{
       _config.use_opencl, _config.thread_num, NET_OCR_INTERNAL, _config.mode});
-  _cls_predictor->init_from_file(cls_model_path);
+  if (_cls_predictor->init_from_file(cls_model_path) != RETURN_OK) {
+    LOGE("Failed to load cls model: %s", cls_model_path.c_str());
+    return -1;
+  }
   return RETURN_OK;
 }
 /**

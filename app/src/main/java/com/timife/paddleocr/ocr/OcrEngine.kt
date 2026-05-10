@@ -136,7 +136,7 @@ class OcrEngine(private val context: Context) : AutoCloseable {
 
     companion object {
         private const val TAG = "OcrEngine"
-        const val DEFAULT_MODEL_DIR = "models/ch_PP-OCRv2"
-        const val DEFAULT_LABEL_PATH = "labels/ppocr_keys_v1.txt"
+        const val DEFAULT_MODEL_DIR = "models/en_PP-OCRv2"
+        const val DEFAULT_LABEL_PATH = "labels/pupil_handwriting_dict.txt"
     }
 }

@@ -2,13 +2,17 @@ package com.timife.paddleocr
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,17 +79,48 @@ private fun OcrSmokeTestScreen(
     var status by remember { mutableStateOf("Initializing engine…") }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var results by remember { mutableStateOf<List<OcrResult>>(emptyList()) }
-    var canRun by remember { mutableStateOf(false) }
+    var engineReady by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
+
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let {
+            scope.launch(Dispatchers.IO) {
+                try {
+                    val inputStream = context.contentResolver.openInputStream(it)
+                    val selectedBitmap = BitmapFactory.decodeStream(inputStream)
+                    withContext(Dispatchers.Main) {
+                        bitmap = selectedBitmap
+                        results = emptyList()
+                        status = "Image loaded. Tap Run OCR."
+                    }
+                } catch (e: Exception) {
+                    withContext(Dispatchers.Main) {
+                        status = "Error loading image: ${e.message}"
+                    }
+                }
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         val ok = withContext(Dispatchers.Default) { engine.init() }
-        val loadedBitmap = withContext(Dispatchers.IO) {
-            context.assets.open("images/test.jpg").use { BitmapFactory.decodeStream(it) }
+        engineReady = ok
+        if (ok) {
+            // Load default image initially
+            val loadedBitmap = withContext(Dispatchers.IO) {
+                try {
+                    context.assets.open("images/test.jpg").use { BitmapFactory.decodeStream(it) }
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            bitmap = loadedBitmap
+            status = "Ready. Select an image or use default."
+        } else {
+            status = "Init failed — see Logcat."
         }
-        bitmap = loadedBitmap
-        canRun = ok && loadedBitmap != null
-        status = if (canRun) "Ready. Tap Run OCR." else "Init failed — see Logcat."
     }
 
     Column(
@@ -98,29 +134,44 @@ private fun OcrSmokeTestScreen(
         bitmap?.let {
             Image(
                 bitmap = it.asImageBitmap(),
-                contentDescription = "Test image",
+                contentDescription = "Selected image",
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 240.dp)
             )
         }
 
-        Button(
-            enabled = canRun && !running,
-            onClick = {
-                val src = bitmap ?: return@Button
-                running = true
-                status = "Running OCR…"
-                scope.launch {
-                    val t0 = System.currentTimeMillis()
-                    val out = withContext(Dispatchers.Default) { engine.recognize(src) }
-                    val ms = System.currentTimeMillis() - t0
-                    results = out
-                    status = "Done in ${ms}ms — ${out.size} regions"
-                    running = false
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                modifier = Modifier.weight(1f),
+                onClick = { launcher.launch("image/*") }
+            ) {
+                Text("Pick Image")
             }
-        ) { Text(if (running) "Running…" else "Run OCR") }
+
+            Button(
+                modifier = Modifier.weight(1f),
+                enabled = engineReady && bitmap != null && !running,
+                onClick = {
+                    val src = bitmap ?: return@Button
+                    running = true
+                    status = "Running OCR…"
+                    scope.launch {
+                        val t0 = System.currentTimeMillis()
+                        val out = withContext(Dispatchers.Default) { engine.recognize(src) }
+                        val ms = System.currentTimeMillis() - t0
+                        results = out
+                        status = "Done in ${ms}ms — ${out.size} regions"
+                        running = false
+                    }
+                }
+            ) {
+                Text(if (running) "Running…" else "Run OCR")
+            }
+        }
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(results) { r ->

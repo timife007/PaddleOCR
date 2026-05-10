@@ -26,7 +26,12 @@ Java_com_timife_paddleocr_ocr_OCRPredictorNative_init(
   conf.mode = str_to_cpu_mode(cpu_mode);
   ppredictor::OCR_PPredictor *orc_predictor =
       new ppredictor::OCR_PPredictor{conf};
-  orc_predictor->init_from_file(det_model_path, rec_model_path, cls_model_path);
+  int ret = orc_predictor->init_from_file(det_model_path, rec_model_path, cls_model_path);
+  if (ret != RETURN_OK) {
+    LOGE("init_from_file failed — model incompatible with this PaddleLite runtime");
+    delete orc_predictor;
+    return 0;
+  }
   return reinterpret_cast<jlong>(orc_predictor);
 }
 
@@ -44,10 +49,10 @@ str_to_cpu_mode(const std::string &cpu_mode) {
       {"LITE_POWER_NO_BIND", paddle::lite_api::LITE_POWER_NO_BIND},
       {"LITE_POWER_RAND_HIGH", paddle::lite_api::LITE_POWER_RAND_HIGH},
       {"LITE_POWER_RAND_LOW", paddle::lite_api::LITE_POWER_RAND_LOW}};
-  std::string upper_key;
-  std::transform(cpu_mode.cbegin(), cpu_mode.cend(), upper_key.begin(),
+  std::string upper_key = cpu_mode;
+  std::transform(upper_key.begin(), upper_key.end(), upper_key.begin(),
                  ::toupper);
-  auto index = cpu_mode_map.find(upper_key.c_str());
+  auto index = cpu_mode_map.find(upper_key);
   if (index == cpu_mode_map.end()) {
     LOGE("cpu_mode not found %s", upper_key.c_str());
     return paddle::lite_api::LITE_POWER_HIGH;
